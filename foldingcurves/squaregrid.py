@@ -1,58 +1,37 @@
+"""Square-grid folding computations; importing this module does not open a GUI."""
+
 import numpy as np
-from turtle import *
-import canvasvg
-import io
-from contextlib import redirect_stdout, redirect_stderr
+
+# Preserve the existing public drawing entry points, with lazy GUI initialization.
+from .drawing import (
+    ANGLE_90, FONTNAME, FONTTYPE, FONTSIZE,
+    draw_sqauregrid_word, draw_midgrid_word, save_canvas_svg,
+)
+
+# The misspelled historical name remains available.
+draw_squaregrid_word = draw_sqauregrid_word
+
+
+def __getattr__(name):
+    # Preserve explicit access to the old GUI objects, without constructing
+    # them during import. They are deliberately not wildcard exports.
+    if name in ("screen", "canvas"):
+        from .drawing import _drawing_screen
+        screen = _drawing_screen()
+        return screen if name == "screen" else screen.getcanvas()
+    raise AttributeError(name)
 
 SQUAREGRID_ALPHABET = ('A', 'B')
 MIDGRID_ALPHABET = ('R', 'r', 'L', 'l', 'S', 's')
 
-# Helpers for drawing
-screen = Screen()
-screen._root.withdraw()  # Hide the Tk window
-canvas = screen.getcanvas()
-ANGLE_90 = 90
-FONTNAME = "Times New Roman"
-FONTTYPE = "normal"
-FONTSIZE = 12
-
-# Helper to quietly save SVG (suppress stdout/stderr)
-def save_canvas_svg(filename: str, reset_after: bool = True):
-    update()
-    buf_out, buf_err = io.StringIO(), io.StringIO()
-    with redirect_stdout(buf_out), redirect_stderr(buf_err):
-        canvasvg.saveall(filename, canvas)
-    if reset_after:
-        clearscreen()
-
-def _turtle_turn_right(radius: float, angle: float = 90.0) -> None:
-    """
-    Turn right by `angle` degrees. If `radius > 0`, draw a clockwise arc
-    of that radius and extent instead of a sharp turn.
-    """
-    if radius and radius > 0:
-        circle(-radius, extent=angle)  # clockwise arc
-    else:
-        right(angle)
-
-def _turtle_turn_left(radius: float, angle: float = 90.0) -> None:
-    """
-    Turn left by `angle` degrees. If `radius > 0`, draw a counterclockwise arc
-    of that radius and extent instead of a sharp turn.
-    """
-    if radius and radius > 0:
-        circle(radius, extent=angle)   # counterclockwise arc
-    else:
-        left(angle)
-
 def end_squaregrid_word(word: str) -> tuple[int, int]:
     """
     Compute the integer endpoint of a square-grid word over {A,B,+,-}.
-    '+' = left 90°, '-' = right 90°, 'A'/'B' = step forward.
+    '+' = right 90°, '-' = left 90°, 'A'/'B' = step forward.
     Returns (x, y) as integers.
     """
     x, y = 0, 0
-    dir = 0 # direction: 0 = West, 1 = North, 2 = East, 3 = South
+    dir = 0 # direction: 0 = East, 1 = North, 2 = West, 3 = South
     for cmd in word:
         if cmd in "AB":
             if dir == 0:   x += 1
@@ -64,99 +43,6 @@ def end_squaregrid_word(word: str) -> tuple[int, int]:
         elif cmd == '-':
             dir = (dir + 1) % 4
     return x, y
-
-def draw_sqauregrid_word(word: str, 
-                                step: float,
-                                initial_angle: float = 0.0,
-                                rounded_corners: float = 0.2,
-                                pen_colour: str = "black",
-                                pen_width: float = 2.5,
-                                arrow_head: bool = True,
-                                label: bool = False) -> None:
-    """Axis-aligned: 'A'/'B' forward, '+' left 90°, '-' right 90°."""
-    tracer(0)         # no per-move repaint
-    ht()              # hide turtle
-    pencolor(pen_colour)
-    pensize(pen_width)
-    penup(); home(); setheading(initial_angle); pendown()
-
-    radius = rounded_corners * step
-
-    forward(radius)
-    for ch in word:
-        if ch == "A":
-            forward(0.5 * (step - 2*radius))
-            if label:
-                write(ch, align = "center", font = (FONTNAME, FONTSIZE, FONTTYPE))
-            forward(0.5 * (step - 2*radius))
-        if ch == "B":
-            forward(0.5 * (step - 2*radius))
-            if label:
-                write(ch, align = "right", font = (FONTNAME, FONTSIZE, FONTTYPE))
-            forward(0.5 * (step - 2*radius))
-        elif ch == "+":
-            if label: 
-                write(ch, align="left", font = (FONTNAME, FONTSIZE, FONTTYPE))
-            _turtle_turn_right(radius=radius, angle=ANGLE_90)
-        elif ch == "-":
-            if label:
-                write(ch, align="left", font = (FONTNAME, FONTSIZE, FONTTYPE))
-            _turtle_turn_left(radius=radius, angle=ANGLE_90)
-
-    forward(radius)
-
-    if arrow_head: 
-        st()
-
-
-def draw_midgrid_word(word: str, 
-                             step: float,
-                             initial_angle: float,
-                             rounded_corners: float = 0.2,
-                             pen_colour: str = "black",
-                             pen_width: float = 2.5,
-                             arrow_head: bool = False,
-                             label: bool = False) -> None:
-    """
-    Draw curve of word over {R,r,L,l,S,s}
-    R / r  = half-step, right turn 90°, half-step;  L / l = half-step, left turn 90°, half-step; S/s = full step.
-    Each diagonal segment has length √2 * step.
-    """    
-    tracer(0)         # no per-move repaint
-    ht()              # hide turtle
-    pencolor(pen_colour)
-    pensize(pen_width)
-    penup(); home(); setheading(initial_angle); pendown()
-
-    full = step * np.sqrt(2.0)
-    half = 0.5 * full
-    radius =  rounded_corners * full
-
-    # initial half step
-    
-    # interior
-    for ch in word:
-        if ch in ("R", "r"):
-            forward(half-radius)
-            if label:
-                write(ch, font = (FONTNAME, FONTSIZE, FONTTYPE))
-            _turtle_turn_right(radius=radius, angle=ANGLE_90)
-            forward(half-radius)
-        elif ch in ("L", "l"):
-            forward(half-radius)
-            if label:
-                write(ch, font = (FONTNAME, FONTSIZE, FONTTYPE))
-            _turtle_turn_left(radius=radius, angle=ANGLE_90)
-            forward(half-radius)
-        elif ch in ("S", "s"):
-            forward(0.5*full)
-            if label:
-                write(ch, font = (FONTNAME, FONTSIZE, FONTTYPE))
-            forward(0.5*full)
-
-    if arrow_head: 
-        st()
-
 
 class FoldingSequence:
     def __init__(self, folding_sequence: str):
@@ -263,9 +149,9 @@ class FoldingSequence:
         p1 = 1 if P0A[-1] == "A" else 0
         return p0, p1
 
-    def boundary_morphism(self, w: str) -> str:
+    def boundary_rules(self) -> dict[str, str]:
         """
-        Construct Verrill's boundary L-system map P1: Ω1* -> Ω1*,
+        Return the six ordered substitution words of Verrill's map P1,
         from the folding rule P0 encoded by self.folding_sequence.
         """
         # Step 0: P0(A)
@@ -298,28 +184,45 @@ class FoldingSequence:
         ws_base = self.remove_ai(ws_tilde)
         P1_s = self.alternate_cases(p1, ws_base)
 
-        table = str.maketrans({"R": P1_R, "L": P1_L, "S": P1_S, "r": P1_r, "l": P1_l, "s": P1_s})
-    
-        return w.translate(table)
+        return {"R": P1_R, "L": P1_L, "S": P1_S,
+                "r": P1_r, "l": P1_l, "s": P1_s}
 
-    def boundary_morphism_adjacency_matrix(self, vertex_set: list = ['R', 'L', 'S', 's']):
+    def boundary_morphism(self, w: str) -> str:
+        """Apply the boundary substitution to a word (case is significant)."""
+        return w.translate(str.maketrans(self.boundary_rules()))
+
+    def boundary_morphism_adjacency_matrix(self, vertex_set=('R', 'L', 'S', 's')):
         """
         Compute the adjacency matrix of the boundary morphism restricted to `vertex_set`,
-        counting occurrences of each letter v or its invert (without double counting).
+        counting occurrences of each letter v or its invert. The historical
+        interface expects one representative per counting class. For the
+        actual six-type matrix use boundary_six_type_matrix().
         """
         invert_map = {"R": "l", "L": "r", "S": "S", "s": "s",
                     "r": "L", "l": "R"} 
         k = len(vertex_set)
         M = np.zeros((k, k), dtype=int)
 
+        rules = self.boundary_rules()
         for i, src in enumerate(vertex_set):
-            img = self.boundary_morphism(src)
+            img = rules[src]
             for j, tgt in enumerate(vertex_set):
                 tgt_inv = invert_map.get(tgt, tgt)
                 # Count letters in img equal to tgt or its invert
                 M[i, j] = sum(1 for ch in img if ch == tgt or ch == tgt_inv)
 
         return M
+
+    def boundary_six_type_matrix(self):
+        """Exact occurrence matrix B6 in MIDGRID_ALPHABET order."""
+        rules = self.boundary_rules()
+        return np.array([[rules[u].count(v) for v in MIDGRID_ALPHABET]
+                         for u in MIDGRID_ALPHABET], dtype=int)
+
+    def boundary_counting_matrix(self):
+        """Verified quotient M in manuscript A, B, C, D order."""
+        from .analysis import counting_quotient
+        return counting_quotient(self.boundary_six_type_matrix())
 
     def turtledraw_foldingcurve(self,
                     i: int,
@@ -379,5 +282,4 @@ class FoldingSequence:
 
         # 7) Save SVG & close and supress warning
         save_canvas_svg(filename)
-        clearscreen()
 
